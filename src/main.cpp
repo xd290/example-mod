@@ -1,130 +1,136 @@
 #include <Geode/Geode.hpp>
-#include <Geode/modify/PlayerObject.hpp>
 #include <Geode/modify/PlayLayer.hpp>
-#include <Geode/modify/GameObject.hpp>
-#include <Geode/modify/CCParticleSystem.hpp>
-#include "trajectory.hpp"
+#include <Geode/modify/GJBaseGameLayer.hpp>
 
 using namespace geode::prelude;
 
-static bool g_ocultarParticulas = false;
-static bool g_ocultarDeco = false;
-
-static bool activo(char const* clave) {
-    auto mod = Mod::get();
-    return mod->getSettingValue<bool>("modo-extremo") ||
-           mod->getSettingValue<bool>(clave);
-}
-
-// ==========================================
-// TU CÓDIGO DE FPSBOOST (INTACTO)
-// ==========================================
-class $modify(FPSBoostPlayer, PlayerObject) {
-    void update(float dt) {
-        PlayerObject::update(dt);
-
-        if (activo("sin-particulas")) {
-            this->apagar(m_playerGroundParticles);
-            this->apagar(m_vehicleGroundParticles);
-            this->apagar(m_trailingParticles);
-            this->apagar(m_shipClickParticles);
-            this->apagar(m_ufoClickParticles);
-            this->apagar(m_robotBurstParticles);
-            this->apagar(m_dashParticles);
-            this->apagar(m_swingBurstParticles1);
-            this->apagar(m_swingBurstParticles2);
-            this->apagar(m_landParticles0);
-            this->apagar(m_landParticles1);
-        }
-
-        if (activo("sin-estelas")) {
-            if (m_regularTrail) m_regularTrail->setVisible(false);
-            if (m_waveTrail) m_waveTrail->setVisible(false);
-        }
-    }
-
-    void apagar(CCParticleSystem* p) {
-        if (!p) return;
-        p->stopSystem();
-        p->setVisible(false);
-    }
-};
-
-class $modify(FPSBoostLayer, PlayLayer) {
-    void postUpdate(float dt) {
-        PlayLayer::postUpdate(dt);
-
-        g_ocultarParticulas = activo("sin-particulas-nivel");
-        g_ocultarDeco = activo("ocultar-decoracion");
-
-        if (activo("ocultar-fondo")) {
-            if (m_background) m_background->setVisible(false);
-            if (m_middleground) m_middleground->setVisible(false);
-        }
-
-        if (activo("ocultar-suelo")) {
-            if (m_groundLayer) m_groundLayer->setVisible(false);
-        }
-    }
-
-    void onQuit() {
-        PlayLayer::onQuit();
-        g_ocultarParticulas = false;
-        g_ocultarDeco = false;
-    }
-};
-
-class $modify(FPSBoostObject, GameObject) {
-    void activateObject() {
-        GameObject::activateObject();
-        if (g_ocultarDeco && m_objectType == GameObjectType::Decoration) {
-            this->setVisible(false);
-        }
-    }
-};
-
-class $modify(FPSBoostParticles, CCParticleSystem) {
-    void update(float dt) {
-        CCParticleSystem::update(dt);
-        if (g_ocultarParticulas) {
-            this->setVisible(false);
-        }
-    }
-};
-
-// ==========================================
-// NUEVO CÓDIGO DEL BOT
-// ==========================================
-class $modify(BotLayer, PlayLayer) {
+// Hook en la física del juego para ejecutar el spam
+class $modify(SpamGameLayer, GJBaseGameLayer) {
     struct Fields {
-        std::vector<TrajectoryPlayerData> m_cachedTrajectory;
-        cocos2d::CCDrawNode* m_drawNode = nullptr;
-        PredictionConfig m_config;
-        bool m_botEnabled = true; // Cambiar a true para probar el bot
+        float m_timer = 0.0f;
+        bool m_isPressed = false;
+    };
+
+    void update(float dt) {
+        GJBaseGameLayer::update(dt);
+
+        // Solo ejecutamos si estamos en un PlayLayer (jugando un nivel) y el spam está activo
+        auto playLayer = PlayLayer::get();
+        if (!playLayer) return;
+
+        bool spamEnabled = Mod::get()->getSettingValue<bool>("enable-spam");
+        
+        if (!spamEnabled) {
+            if (m_fields->m_isPressed) {
+                this->releaseButton(1, true);
+                m_fields->m_isPressed = false;
+            }
+            m_fields->m_timer = 0.0f;
+            return;
+        }
+
+        // Calculamos el intervalo según los CPS configurados
+        int64_t cps = Mod::get()->getSettingValue<int64_t>("cps");
+        if (cps < 1) cps = 1;
+        
+        // Cada ciclo completo (presionar + soltar) toma 1.0 / cps segundos
+        float halfInterval = 0.5f / static_cast<float>(cps);
+
+        m_fields->m_timer += dt;
+        if (m_fields->m_timer >= halfInterval) {
+            m_fields->m_timer = 0.0f;
+            m_fields->m_isPressed = !m_fields->m_isPressed;
+
+            if (m_fields->m_isPressed) {
+                this->pushButton(1, true);
+            } else {
+                this->releaseButton(1, true);
+            }
+        }
+    }
+};
+
+// Hook en PlayLayer para el Safe Mode y el botón rápido en pantalla
+class $modify(SpamPlayLayer, PlayLayer) {
+    struct Fields {
+        CCMenuItemSpriteExtra* m_spamBtn = nullptr;
     };
 
     bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
         if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
-        
-        m_fields->m_drawNode = cocos2d::CCDrawNode::create();
-        this->addChild(m_fields->m_drawNode, 100); 
+
+        if (Mod::get()->getSettingValue<bool>("show-button")) {
+            auto winSize = CCDirector::sharedDirector()->getWinSize();
+
+            // Creamos un botón circular usando sprites nativos de GD
+            bool active = Mod::get()->getSettingValue<bool>("enable-spam");
+            auto sprite = CircleButtonSprite::createWithSpriteFrameName(
+                "GJ_playBtn2_001.png",
+                0.75f,
+                active ? CircleBaseColor::Green : CircleBaseColor::Gray,
+                CircleBaseSize::Small
+            );
+            sprite->setScale(0.65f);
+
+            auto btn = CCMenuItemSpriteExtra::create(
+                sprite,
+                this,
+                menu_selector(SpamPlayLayer::onToggleSpam)
+            );
+
+            auto menu = CCMenu::create();
+            menu->setPosition({winSize.width - 75.f, winSize.height - 28.f});
+            menu->setZOrder(100);
+            menu->addChild(btn);
+            this->addChild(menu);
+
+            m_fields->m_spamBtn = btn;
+        }
+
         return true;
     }
 
-    void postUpdate(float dt) {
-        PlayLayer::postUpdate(dt);
-        
-        if (!m_fields->m_botEnabled || !m_player1) return;
+    void onToggleSpam(CCObject*) {
+        bool current = Mod::get()->getSettingValue<bool>("enable-spam");
+        bool nextState = !current;
+        Mod::get()->setSettingValue<bool>("enable-spam", nextState);
 
-        // 1. Limpiar y calcular la nueva trayectoria
-        m_fields->m_cachedTrajectory.clear();
-        for (int i = 0; i < m_fields->m_config.m_maxLength; ++i) {
-            if (!BotTrajectory::iterate(this, m_player1, m_fields->m_cachedTrajectory, m_fields->m_config)) {
-                break; 
-            }
+        // Actualizamos el color del botón (Verde = Activo, Gris = Apagado)
+        if (m_fields->m_spamBtn) {
+            auto newSprite = CircleButtonSprite::createWithSpriteFrameName(
+                "GJ_playBtn2_001.png",
+                0.75f,
+                nextState ? CircleBaseColor::Green : CircleBaseColor::Gray,
+                CircleBaseSize::Small
+            );
+            newSprite->setScale(0.65f);
+            m_fields->m_spamBtn->setNormalImage(newSprite);
         }
+    }
 
-        // 2. Dibujar la línea
-        BotTrajectory::drawTrajectory(m_fields->m_drawNode, m_fields->m_cachedTrajectory);
+    // Safe Mode: Bloquea que el nivel se marque como completado
+    void levelComplete() {
+        if (Mod::get()->getSettingValue<bool>("safe-mode")) {
+            // Mostramos un aviso visual rápido en pantalla y reiniciamos el nivel sin guardar
+            FLAlertLayer::create(
+                "Safe Mode Activo",
+                "Nivel completado en <cg>Safe Mode</c>. No se guardo el progreso.",
+                "OK"
+            )->show();
+            this->resetLevel();
+            return;
+        }
+        PlayLayer::levelComplete();
+    }
+
+    // Safe Mode: Evita que se guarde un nuevo récord de porcentaje al morir
+    void destroyPlayer(PlayerObject* player, GameObject* object) {
+        if (Mod::get()->getSettingValue<bool>("safe-mode") && m_level) {
+            int oldPercent = m_level->m_normalPercent;
+            PlayLayer::destroyPlayer(player, object);
+            m_level->m_normalPercent = oldPercent;
+            return;
+        }
+        PlayLayer::destroyPlayer(player, object);
     }
 };
