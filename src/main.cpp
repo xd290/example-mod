@@ -4,20 +4,20 @@
 
 using namespace geode::prelude;
 
-// Convierte el ajuste de texto en el ID entero de boton de GJBaseGameLayer
-// 1 = Salto (Jump), 2 = Izquierda (Left), 3 = Derecha (Right)
-static int getSelectedButtonID() {
+// Devuelve el porcentaje de tiempo que el boton pasa presionado (0.05 a 0.95)
+static float getHoldRatio() {
     auto dir = Mod::get()->getSettingValue<std::string>("direction");
-    if (dir == "Left") return 2;
-    if (dir == "Right") return 3;
-    return 1;
+    float tilt = static_cast<float>(Mod::get()->getSettingValue<int64_t>("tilt-strength")) / 100.0f;
+
+    if (dir == "Up") return 0.50f + tilt;       // Ej: 0.75 (75% presionado -> sube)
+    if (dir == "Down") return 0.50f - tilt;     // Ej: 0.25 (25% presionado -> baja)
+    return 0.50f;                               // Straight: 50% presionado -> recto
 }
 
 class $modify(SpamGameLayer, GJBaseGameLayer) {
     struct Fields {
         float m_timer = 0.0f;
         bool m_isPressed = false;
-        int m_lastBtn = 1;
     };
 
     void update(float dt) {
@@ -27,33 +27,41 @@ class $modify(SpamGameLayer, GJBaseGameLayer) {
         if (!playLayer || !m_player1) return;
 
         bool spamEnabled = Mod::get()->getSettingValue<bool>("enable-spam");
-        int currentBtn = getSelectedButtonID();
-
-        // Si se apaga el spam o cambias de direccion mientras estaba presionado, soltamos el boton anterior
-        if (!spamEnabled || m_fields->m_lastBtn != currentBtn) {
+        
+        if (!spamEnabled) {
             if (m_fields->m_isPressed) {
-                this->handleButton(false, m_fields->m_lastBtn, true);
+                this->handleButton(false, 1, true);
                 m_fields->m_isPressed = false;
             }
-            m_fields->m_lastBtn = currentBtn;
-            if (!spamEnabled) {
-                m_fields->m_timer = 0.0f;
-                return;
-            }
+            m_fields->m_timer = 0.0f;
+            return;
         }
 
         int64_t cps = Mod::get()->getSettingValue<int64_t>("cps");
         if (cps < 1) cps = 1;
+
+        float totalCycle = 1.0f / static_cast<float>(cps);
+        float holdRatio = getHoldRatio();
         
-        float halfInterval = 0.5f / static_cast<float>(cps);
+        float pressDuration = totalCycle * holdRatio;
+        float releaseDuration = totalCycle * (1.0f - holdRatio);
 
         m_fields->m_timer += dt;
-        if (m_fields->m_timer >= halfInterval) {
-            m_fields->m_timer = 0.0f;
-            m_fields->m_isPressed = !m_fields->m_isPressed;
 
-            // true = presionar, false = soltar; true = Jugador 1
-            this->handleButton(m_fields->m_isPressed, currentBtn, true);
+        if (!m_fields->m_isPressed) {
+            // Estaba suelto: esperamos releaseDuration para presionar
+            if (m_fields->m_timer >= releaseDuration) {
+                m_fields->m_timer = 0.0f;
+                m_fields->m_isPressed = true;
+                this->handleButton(true, 1, true);
+            }
+        } else {
+            // Estaba presionado: esperamos pressDuration para soltar
+            if (m_fields->m_timer >= pressDuration) {
+                m_fields->m_timer = 0.0f;
+                m_fields->m_isPressed = false;
+                this->handleButton(false, 1, true);
+            }
         }
     }
 };
@@ -67,14 +75,14 @@ class $modify(SpamPlayLayer, PlayLayer) {
     CircleButtonSprite* makeDirSprite(std::string const& dir) {
         const char* frame = "GJ_arrow_03_001.png";
         CircleBaseColor color = CircleBaseColor::Blue;
-        float rotation = 90.f; // Apunta arriba (Salto)
+        float rotation = 180.f; // Apunta derecha (Recto / Straight)
 
-        if (dir == "Left") {
+        if (dir == "Up") {
             color = CircleBaseColor::Cyan;
-            rotation = 0.f; // Apunta izquierda
-        } else if (dir == "Right") {
+            rotation = 90.f;  // Apunta arriba (Subir)
+        } else if (dir == "Down") {
             color = CircleBaseColor::Pink;
-            rotation = 180.f; // Apunta derecha
+            rotation = -90.f; // Apunta abajo (Bajar)
         }
 
         auto sprite = CircleButtonSprite::createWithSpriteFrameName(
@@ -113,7 +121,7 @@ class $modify(SpamPlayLayer, PlayLayer) {
             );
             toggleBtn->setPosition({0.f, 0.f});
 
-            // Boton 2: Cambiar direccion (Arriba = Salto, Izquierda, Derecha)
+            // Boton 2: Cambiar direccion en modo clasico (Recto, Subir, Bajar)
             auto dir = Mod::get()->getSettingValue<std::string>("direction");
             auto dirBtn = CCMenuItemSpriteExtra::create(
                 this->makeDirSprite(dir),
@@ -155,11 +163,11 @@ class $modify(SpamPlayLayer, PlayLayer) {
 
     void onCycleDirection(CCObject*) {
         auto current = Mod::get()->getSettingValue<std::string>("direction");
-        std::string nextDir = "Jump";
+        std::string nextDir = "Straight";
 
-        if (current == "Jump") nextDir = "Left";
-        else if (current == "Left") nextDir = "Right";
-        else nextDir = "Jump";
+        if (current == "Straight") nextDir = "Up";
+        else if (current == "Up") nextDir = "Down";
+        else nextDir = "Straight";
 
         Mod::get()->setSettingValue<std::string>("direction", nextDir);
 
@@ -191,5 +199,8 @@ class $modify(SpamPlayLayer, PlayLayer) {
             return;
         }
         PlayLayer::destroyPlayer(player, object);
+    }
+};
+(player, object);
     }
 };
