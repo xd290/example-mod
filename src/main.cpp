@@ -45,7 +45,7 @@ static void evaluateStep(GJBaseGameLayer* layer, SimState& st, float radius, boo
 
         if (type == GameObjectType::Hazard || type == GameObjectType::AnimatedHazard) { hitHazard = true; return; }
         if (type == GameObjectType::YellowJumpRing || type == GameObjectType::PinkJumpRing || type == GameObjectType::RedJumpRing ||
-            type == GameObjectType::BlueJumpRing || type == GameObjectType::GreenJumpRing || type == GameObjectType::BlackJumpRing ||
+             
             type == GameObjectType::CustomRing || type == GameObjectType::DashRing || type == GameObjectType::DropRing) {
             hitOrb = true;
         }
