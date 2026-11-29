@@ -1,49 +1,45 @@
 {
-    "geode": "5.8.2",
-    "gd": {
-        "android": "2.2081"
-    },
-    "id": "xd290.fps-bot",
-    "name": "FPS Boost y Bot",
-    "version": "v1.0.0",
-    "developer": "xd290",
-    "description": "Mod que mejora los FPS y añade una trayectoria de bot.",
-    "settings": {
-        "modo-extremo": {
-            "name": "Modo Extremo",
-            "description": "Activa todas las opciones de FPS.",
-            "type": "bool",
-            "default": false
-        },
-        "sin-particulas": {
-            "name": "Sin particulas del jugador",
-            "type": "bool",
-            "default": true
-        },
-        "sin-estelas": {
-            "name": "Sin estelas (trails)",
-            "type": "bool",
-            "default": true
-        },
-        "sin-particulas-nivel": {
-            "name": "Sin particulas del nivel",
-            "type": "bool",
-            "default": false
-        },
-        "ocultar-decoracion": {
-            "name": "Ocultar decoracion",
-            "type": "bool",
-            "default": false
-        },
-        "ocultar-fondo": {
-            "name": "Ocultar fondo",
-            "type": "bool",
-            "default": false
-        },
-        "ocultar-suelo": {
-            "name": "Ocultar suelo",
-            "type": "bool",
-            "default": false
-        }
-    }
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091",
+		"android": "2.2091",
+		"mac": "2.2091",
+		"ios": "2.2091"
+	},
+	"id": "xd290.input_spam",
+	"name": "Input Spam",
+	"version": "v1.0.0",
+	"developer": "xd290",
+	"description": "Mod de Input Spam configurable con Safe Mode integrado para Android.",
+	"settings": {
+		"enable-spam": {
+			"type": "bool",
+			"name": "Activar Input Spam",
+			"description": "Enciende o apaga el auto-spam dentro de los niveles.",
+			"default": false
+		},
+		"safe-mode": {
+			"type": "bool",
+			"name": "Safe Mode",
+			"description": "Evita que el progreso, estrellas y porcentajes se guarden al completar un nivel.",
+			"default": true
+		},
+		"cps": {
+			"type": "int",
+			"name": "Clicks por Segundo (CPS)",
+			"description": "Velocidad del spam (entre 5 y 60 clicks por segundo).",
+			"default": 20,
+			"min": 5,
+			"max": 60,
+			"control": {
+				"slider": true
+			}
+		},
+		"show-button": {
+			"type": "bool",
+			"name": "Mostrar botón en pantalla",
+			"description": "Muestra un botón rápido en la esquina superior derecha del nivel para activar el spam.",
+			"default": true
+		}
+	}
 }
