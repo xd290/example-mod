@@ -7,6 +7,11 @@
 
 using namespace geode::prelude;
 
+struct FastObj {
+    CCRect rect;
+    GameObjectType type;
+};
+
 struct SimState {
     CCPoint pos;
     float velY, gravDir, speedMult;
@@ -14,43 +19,54 @@ struct SimState {
 };
 
 struct SearchBranch {
-    std::vector<CCPoint> path;
     std::vector<bool> actions;
     SimState state;
     int score = 0;
     bool dead = false;
 };
 
-static void evaluateStep(GJBaseGameLayer* layer, SimState& st, float radius, bool& hitHazard, bool& hitOrb) {
-    if (!layer || !layer->m_objects) return;
+static std::vector<FastObj> collectNearbyObjects(GJBaseGameLayer* layer, CCPoint playerPos) {
+    std::vector<FastObj> list;
+    if (!layer || !layer->m_objects) return list;
+    list.reserve(64);
+
+    for (auto gameObj : CCArrayExt<GameObject*>(layer->m_objects)) {
+        if (!gameObj || !gameObj->isVisible()) continue;
+        CCPoint p = gameObj->getPosition();
+        if (p.x < playerPos.x - 30.0f || p.x > playerPos.x + 450.0f) continue;
+
+        auto type = gameObj->m_objectType;
+        if (type == GameObjectType::Decoration) continue;
+
+        list.push_back({ gameObj->getObjectRect(), type });
+    }
+    return list;
+}
+
+static void evaluateStepFast(std::vector<FastObj> const& objs, SimState& st, float radius, bool& hitHazard, bool& hitOrb) {
     if (st.pos.y <= 15.0f) {
         st.pos.y = 15.0f; st.velY = 0.0f; st.onGround = true;
         return;
     }
+    if (st.pos.y >= 335.0f && (st.isShip || st.isBird || st.isDart || st.isSwing)) {
+        st.pos.y = 335.0f; st.velY = 0.0f;
+    }
 
-    for (auto gameObj : CCArrayExt<GameObject*>(layer->m_objects)) {
-        if (!gameObj || !gameObj->isVisible()) continue;
+    for (auto const& obj : objs) {
+        CCRect r = obj.rect;
+        if (st.pos.x < r.origin.x - radius || st.pos.x > r.origin.x + r.size.width + radius) continue;
+        if (st.pos.y < r.origin.y - radius || st.pos.y > r.origin.y + r.size.height + radius) continue;
 
-        CCPoint objPos = gameObj->getPosition();
-        if (std::abs(objPos.x - st.pos.x) > 85.0f || std::abs(objPos.y - st.pos.y) > 85.0f) continue;
-
-        auto rect = gameObj->getObjectRect();
-        rect.origin.x -= radius * 0.55f;
-        rect.origin.y -= radius * 0.55f;
-        rect.size.width += radius * 1.1f;
-        rect.size.height += radius * 1.1f;
-
-        if (!rect.containsPoint(st.pos)) continue;
-        auto type = gameObj->m_objectType;
-
-        if (type == GameObjectType::Hazard || type == GameObjectType::AnimatedHazard) { hitHazard = true; return; }
+        auto type = obj.type;
+        if (type == GameObjectType::Hazard || type == GameObjectType::AnimatedHazard) {
+            hitHazard = true; return;
+        }
         if (type == GameObjectType::YellowJumpRing || type == GameObjectType::PinkJumpRing || type == GameObjectType::RedJumpRing ||
-             
             type == GameObjectType::CustomRing || type == GameObjectType::DashRing || type == GameObjectType::DropRing) {
             hitOrb = true;
         }
         if (type == GameObjectType::YellowJumpPad || type == GameObjectType::PinkJumpPad || type == GameObjectType::RedJumpPad) {
-            st.velY = 720.0f * st.gravDir; st.onGround = false;
+            st.velY = 735.0f * st.gravDir; st.onGround = false;
         }
         if (type == GameObjectType::GravityPad || type == GameObjectType::InverseGravityPortal) st.gravDir = -1.0f;
         else if (type == GameObjectType::NormalGravityPortal) st.gravDir = 1.0f;
@@ -62,34 +78,40 @@ static void evaluateStep(GJBaseGameLayer* layer, SimState& st, float radius, boo
         else if (type == GameObjectType::WavePortal) { st.isDart = true; st.isShip = st.isBird = st.isBall = st.isSpider = st.isSwing = false; }
 
         if (type == GameObjectType::Solid || type == GameObjectType::Slope) {
-            float topEdge = rect.origin.y + rect.size.height;
-            float botEdge = rect.origin.y;
-            if (st.gravDir > 0 && st.velY <= 0 && st.pos.y >= topEdge - 10.0f) {
-                st.pos.y = topEdge; st.velY = 0.0f; st.onGround = true;
-            } else if (st.gravDir < 0 && st.velY >= 0 && st.pos.y <= botEdge + 10.0f) {
-                st.pos.y = botEdge; st.velY = 0.0f; st.onGround = true;
-            } else if (st.isDart || st.pos.x < rect.origin.x + 8.0f) {
+            float topEdge = r.origin.y + r.size.height;
+            float botEdge = r.origin.y;
+            float centerY = r.origin.y + r.size.height * 0.5f;
+
+            if (st.gravDir > 0 && st.pos.y >= centerY && st.velY <= 75.0f) {
+                st.pos.y = topEdge + radius * 0.5f;
+                st.velY = 0.0f;
+                st.onGround = true;
+            } else if (st.gravDir < 0 && st.pos.y <= centerY && st.velY >= -75.0f) {
+                st.pos.y = botEdge - radius * 0.5f;
+                st.velY = 0.0f;
+                st.onGround = true;
+            } else {
                 hitHazard = true; return;
             }
         }
     }
 }
-
-static void stepPhysics(GJBaseGameLayer* layer, SimState& st, bool hold, bool justPressed, float radius, bool& died) {
+static void stepPhysics(std::vector<FastObj> const& objs, SimState& st, bool hold, bool justPressed, float radius, bool& died, int& bonusScore) {
     float dt = 1.0f / 60.0f;
     float speedX = 311.58f * st.speedMult;
     bool isFlying = st.isShip || st.isBird || st.isDart || st.isSwing;
 
     bool hazard = false, orb = false;
-    evaluateStep(layer, st, radius, hazard, orb);
+    evaluateStepFast(objs, st, radius, hazard, orb);
     if (hazard) { died = true; return; }
 
     if (justPressed || (hold && st.onGround && !isFlying)) {
         if (orb || st.onGround) {
-            if (st.isBall || st.isSpider) { st.gravDir = -st.gravDir; st.velY = 230.0f * st.gravDir; }
-            else { st.velY = 585.0f * st.gravDir; }
+            if (orb) bonusScore += 15;
+            if (st.isBall || st.isSpider) { st.gravDir = -st.gravDir; st.velY = 245.0f * st.gravDir; }
+            else { st.velY = 600.0f * st.gravDir; }
             st.onGround = false;
-        } else if (st.isBird && justPressed) { st.velY = 435.0f * st.gravDir; }
+        } else if (st.isBird && justPressed) { st.velY = 445.0f * st.gravDir; }
         else if (st.isSwing && justPressed) { st.gravDir = -st.gravDir; }
     }
 
@@ -100,15 +122,20 @@ static void stepPhysics(GJBaseGameLayer* layer, SimState& st, bool hold, bool ju
         st.velY = speedX * (hold ? 1.0f : -1.0f) * st.gravDir;
         st.pos.y += st.velY * dt;
     } else if (st.isShip || st.isSwing) {
-        float accel = (hold ? 1160.0f : -990.0f) * st.gravDir;
+        float accel = (hold ? 1200.0f : -1020.0f) * st.gravDir;
         st.velY = std::clamp(st.velY + accel * dt, -460.0f, 460.0f);
         st.pos.y += st.velY * dt;
+        // Premia mantener vuelo estable lejos de extremos
+        if (st.pos.y > 45.0f && st.pos.y < 290.0f) bonusScore += 2;
     } else {
-        st.velY = std::clamp(st.velY - 2680.0f * st.gravDir * dt, -820.0f, 820.0f);
+        st.velY = std::clamp(st.velY - 2700.0f * st.gravDir * dt, -820.0f, 820.0f);
         st.pos.y += st.velY * dt;
     }
 }
-static SearchBranch findBestRoute(GJBaseGameLayer* layer, PlayerObject* player, int horizonSteps) {
+
+static bool decideNextAction(GJBaseGameLayer* layer, PlayerObject* player, int horizonSteps) {
+    auto nearby = collectNearbyObjects(layer, player->getPosition());
+
     SimState initial {
         player->getPosition(), static_cast<float>(player->m_yVelocity) * 60.0f,
         player->m_isUpsideDown ? -1.0f : 1.0f, player->m_playerSpeed, player->m_isOnGround,
@@ -118,45 +145,45 @@ static SearchBranch findBestRoute(GJBaseGameLayer* layer, PlayerObject* player, 
 
     SearchBranch root;
     root.state = initial;
-    root.path.push_back(initial.pos);
-
     std::vector<SearchBranch> beam = { root };
+
     for (int step = 0; step < horizonSteps; ++step) {
         std::vector<SearchBranch> candidates;
+        // Reaccion instantanea en los primeros 4 frames y luego cada 2 frames
+        bool branchPoint = (step < 4) || (step % 2 == 0);
+
         for (auto const& branch : beam) {
             if (branch.dead) { candidates.push_back(branch); continue; }
-            bool branchPoint = (step % 3 == 0);
             bool lastAction = branch.actions.empty() ? false : branch.actions.back();
 
-            bool options[2] = { false, true };
+            bool options = { false, true };
             int count = branchPoint ? 2 : 1;
-            if (!branchPoint) options[0] = lastAction;
+            if (!branchPoint) options = lastAction;
 
             for (int o = 0; o < count; ++o) {
                 bool act = options[o];
                 SearchBranch next = branch;
                 next.actions.push_back(act);
                 bool died = false;
-                stepPhysics(layer, next.state, act, act && !lastAction, radius, died);
-                next.path.push_back(next.state.pos);
+                int bonus = 0;
+                stepPhysics(nearby, next.state, act, act && !lastAction, radius, died, bonus);
                 if (died) next.dead = true;
-                else next.score += 10 + (!act ? 1 : 0);
+                else next.score += 12 + bonus + (!act ? 1 : 0);
                 candidates.push_back(std::move(next));
             }
         }
         std::sort(candidates.begin(), candidates.end(), [](SearchBranch const& a, SearchBranch const& b) {
             return (a.dead != b.dead) ? !a.dead : (a.score > b.score);
         });
-        if (candidates.size() > 14) candidates.resize(14);
+        if (candidates.size() > 12) candidates.resize(12);
         beam = std::move(candidates);
         if (beam.front().dead) break;
     }
-    return beam.front();
+    return !beam.front().actions.empty() ? beam.front().actions : false;
 }
 
 class $modify(TrajBotGameLayer, GJBaseGameLayer) {
     struct Fields {
-        CCDrawNode* m_drawNode = nullptr;
         bool m_holding = false;
     };
 
@@ -165,37 +192,15 @@ class $modify(TrajBotGameLayer, GJBaseGameLayer) {
         auto playLayer = PlayLayer::get();
         if (!playLayer || !m_player1) return;
 
-        if (!m_fields->m_drawNode && m_objectLayer) {
-            auto draw = CCDrawNode::create();
-            draw->setZOrder(999);
-            m_objectLayer->addChild(draw);
-            m_fields->m_drawNode = draw;
-        }
-
         bool botEnabled = Mod::get()->getSettingValue<bool>("enable-bot");
-        bool showTraj = Mod::get()->getSettingValue<bool>("show-trajectory");
-        int steps = static_cast<int>(Mod::get()->getSettingValue<int64_t>("lookahead"));
-
-        if (m_fields->m_drawNode) m_fields->m_drawNode->clear();
-        if (!botEnabled && !showTraj) {
-            if (m_fields->m_holding) { this->handleButton(false, 1, true); m_fields->m_holding = false; }
-            return;
-        }
-
-        auto bestRoute = findBestRoute(this, m_player1, steps);
-        if (showTraj && m_fields->m_drawNode && bestRoute.path.size() > 1) {
-            ccColor4F col = bestRoute.dead ? ccc4f(1.0f, 0.25f, 0.25f, 0.9f) : ccc4f(0.15f, 1.0f, 0.45f, 0.9f);
-            for (size_t i = 1; i < bestRoute.path.size(); ++i) {
-                m_fields->m_drawNode->drawSegment(bestRoute.path[i - 1], bestRoute.path[i], 1.8f, col);
-            }
-        }
-
         if (!botEnabled) {
             if (m_fields->m_holding) { this->handleButton(false, 1, true); m_fields->m_holding = false; }
             return;
         }
 
-        bool shouldHold = !bestRoute.actions.empty() ? bestRoute.actions[0] : false;
+        int steps = static_cast<int>(Mod::get()->getSettingValue<int64_t>("lookahead"));
+        bool shouldHold = decideNextAction(this, m_player1, steps);
+
         if (shouldHold != m_fields->m_holding) {
             m_fields->m_holding = shouldHold;
             this->handleButton(shouldHold, 1, true);
