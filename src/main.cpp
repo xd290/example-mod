@@ -1,25 +1,23 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
-#include <Geode/Geode.hpp>
-#include <Geode/modify/PlayLayer.hpp>
-#include <Geode/modify/GJBaseGameLayer.hpp>
 
 using namespace geode::prelude;
 
-// Convierte el ajuste de texto en el PlayerButton real de GD
-static PlayerButton getSelectedButton() {
+// Convierte el ajuste de texto en el ID entero de boton de GJBaseGameLayer
+// 1 = Salto (Jump), 2 = Izquierda (Left), 3 = Derecha (Right)
+static int getSelectedButtonID() {
     auto dir = Mod::get()->getSettingValue<std::string>("direction");
-    if (dir == "Left") return PlayerButton::Left;
-    if (dir == "Right") return PlayerButton::Right;
-    return PlayerButton::Jump;
+    if (dir == "Left") return 2;
+    if (dir == "Right") return 3;
+    return 1;
 }
 
 class $modify(SpamGameLayer, GJBaseGameLayer) {
     struct Fields {
         float m_timer = 0.0f;
         bool m_isPressed = false;
-        PlayerButton m_lastBtn = PlayerButton::Jump;
+        int m_lastBtn = 1;
     };
 
     void update(float dt) {
@@ -29,12 +27,12 @@ class $modify(SpamGameLayer, GJBaseGameLayer) {
         if (!playLayer || !m_player1) return;
 
         bool spamEnabled = Mod::get()->getSettingValue<bool>("enable-spam");
-        PlayerButton currentBtn = getSelectedButton();
+        int currentBtn = getSelectedButtonID();
 
         // Si se apaga el spam o cambias de direccion mientras estaba presionado, soltamos el boton anterior
         if (!spamEnabled || m_fields->m_lastBtn != currentBtn) {
             if (m_fields->m_isPressed) {
-                m_player1->releaseButton(m_fields->m_lastBtn);
+                this->handleButton(false, m_fields->m_lastBtn, true);
                 m_fields->m_isPressed = false;
             }
             m_fields->m_lastBtn = currentBtn;
@@ -54,11 +52,8 @@ class $modify(SpamGameLayer, GJBaseGameLayer) {
             m_fields->m_timer = 0.0f;
             m_fields->m_isPressed = !m_fields->m_isPressed;
 
-            if (m_fields->m_isPressed) {
-                m_player1->pushButton(currentBtn);
-            } else {
-                m_player1->releaseButton(currentBtn);
-            }
+            // true = presionar, false = soltar; true = Jugador 1
+            this->handleButton(m_fields->m_isPressed, currentBtn, true);
         }
     }
 };
