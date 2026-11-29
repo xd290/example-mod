@@ -1,14 +1,25 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
+#include <Geode/Geode.hpp>
+#include <Geode/modify/PlayLayer.hpp>
+#include <Geode/modify/GJBaseGameLayer.hpp>
 
 using namespace geode::prelude;
 
-// Hook en la física del juego para ejecutar el spam
+// Convierte el ajuste de texto en el PlayerButton real de GD
+static PlayerButton getSelectedButton() {
+    auto dir = Mod::get()->getSettingValue<std::string>("direction");
+    if (dir == "Left") return PlayerButton::Left;
+    if (dir == "Right") return PlayerButton::Right;
+    return PlayerButton::Jump;
+}
+
 class $modify(SpamGameLayer, GJBaseGameLayer) {
     struct Fields {
         float m_timer = 0.0f;
         bool m_isPressed = false;
+        PlayerButton m_lastBtn = PlayerButton::Jump;
     };
 
     void update(float dt) {
@@ -18,14 +29,19 @@ class $modify(SpamGameLayer, GJBaseGameLayer) {
         if (!playLayer || !m_player1) return;
 
         bool spamEnabled = Mod::get()->getSettingValue<bool>("enable-spam");
-        
-        if (!spamEnabled) {
+        PlayerButton currentBtn = getSelectedButton();
+
+        // Si se apaga el spam o cambias de direccion mientras estaba presionado, soltamos el boton anterior
+        if (!spamEnabled || m_fields->m_lastBtn != currentBtn) {
             if (m_fields->m_isPressed) {
-                m_player1->releaseButton(PlayerButton::Jump);
+                m_player1->releaseButton(m_fields->m_lastBtn);
                 m_fields->m_isPressed = false;
             }
-            m_fields->m_timer = 0.0f;
-            return;
+            m_fields->m_lastBtn = currentBtn;
+            if (!spamEnabled) {
+                m_fields->m_timer = 0.0f;
+                return;
+            }
         }
 
         int64_t cps = Mod::get()->getSettingValue<int64_t>("cps");
@@ -39,19 +55,45 @@ class $modify(SpamGameLayer, GJBaseGameLayer) {
             m_fields->m_isPressed = !m_fields->m_isPressed;
 
             if (m_fields->m_isPressed) {
-                m_player1->pushButton(PlayerButton::Jump);
+                m_player1->pushButton(currentBtn);
             } else {
-                m_player1->releaseButton(PlayerButton::Jump);
+                m_player1->releaseButton(currentBtn);
             }
         }
     }
 };
 
-// Hook en PlayLayer para el Safe Mode y el botón rápido en pantalla
 class $modify(SpamPlayLayer, PlayLayer) {
     struct Fields {
         CCMenuItemSpriteExtra* m_spamBtn = nullptr;
+        CCMenuItemSpriteExtra* m_dirBtn = nullptr;
     };
+
+    CircleButtonSprite* makeDirSprite(std::string const& dir) {
+        const char* frame = "GJ_arrow_03_001.png";
+        CircleBaseColor color = CircleBaseColor::Blue;
+        float rotation = 90.f; // Apunta arriba (Salto)
+
+        if (dir == "Left") {
+            color = CircleBaseColor::Cyan;
+            rotation = 0.f; // Apunta izquierda
+        } else if (dir == "Right") {
+            color = CircleBaseColor::Pink;
+            rotation = 180.f; // Apunta derecha
+        }
+
+        auto sprite = CircleButtonSprite::createWithSpriteFrameName(
+            frame,
+            0.75f,
+            color,
+            CircleBaseSize::Small
+        );
+        if (auto inner = sprite->getTopNode()) {
+            inner->setRotation(rotation);
+        }
+        sprite->setScale(0.65f);
+        return sprite;
+    }
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
@@ -59,28 +101,41 @@ class $modify(SpamPlayLayer, PlayLayer) {
         if (Mod::get()->getSettingValue<bool>("show-button")) {
             auto winSize = CCDirector::sharedDirector()->getWinSize();
 
+            // Boton 1: Encender / Apagar Spam
             bool active = Mod::get()->getSettingValue<bool>("enable-spam");
-            auto sprite = CircleButtonSprite::createWithSpriteFrameName(
+            auto toggleSprite = CircleButtonSprite::createWithSpriteFrameName(
                 "GJ_playBtn2_001.png",
                 0.75f,
                 active ? CircleBaseColor::Green : CircleBaseColor::Gray,
                 CircleBaseSize::Small
             );
-            sprite->setScale(0.65f);
+            toggleSprite->setScale(0.65f);
 
-            auto btn = CCMenuItemSpriteExtra::create(
-                sprite,
+            auto toggleBtn = CCMenuItemSpriteExtra::create(
+                toggleSprite,
                 this,
                 menu_selector(SpamPlayLayer::onToggleSpam)
             );
+            toggleBtn->setPosition({0.f, 0.f});
+
+            // Boton 2: Cambiar direccion (Arriba = Salto, Izquierda, Derecha)
+            auto dir = Mod::get()->getSettingValue<std::string>("direction");
+            auto dirBtn = CCMenuItemSpriteExtra::create(
+                this->makeDirSprite(dir),
+                this,
+                menu_selector(SpamPlayLayer::onCycleDirection)
+            );
+            dirBtn->setPosition({-34.f, 0.f});
 
             auto menu = CCMenu::create();
             menu->setPosition({winSize.width - 75.f, winSize.height - 28.f});
             menu->setZOrder(100);
-            menu->addChild(btn);
+            menu->addChild(toggleBtn);
+            menu->addChild(dirBtn);
             this->addChild(menu);
 
-            m_fields->m_spamBtn = btn;
+            m_fields->m_spamBtn = toggleBtn;
+            m_fields->m_dirBtn = dirBtn;
         }
 
         return true;
@@ -100,6 +155,21 @@ class $modify(SpamPlayLayer, PlayLayer) {
             );
             newSprite->setScale(0.65f);
             m_fields->m_spamBtn->setNormalImage(newSprite);
+        }
+    }
+
+    void onCycleDirection(CCObject*) {
+        auto current = Mod::get()->getSettingValue<std::string>("direction");
+        std::string nextDir = "Jump";
+
+        if (current == "Jump") nextDir = "Left";
+        else if (current == "Left") nextDir = "Right";
+        else nextDir = "Jump";
+
+        Mod::get()->setSettingValue<std::string>("direction", nextDir);
+
+        if (m_fields->m_dirBtn) {
+            m_fields->m_dirBtn->setNormalImage(this->makeDirSprite(nextDir));
         }
     }
 
