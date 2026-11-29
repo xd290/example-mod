@@ -14,26 +14,23 @@ class $modify(SpamGameLayer, GJBaseGameLayer) {
     void update(float dt) {
         GJBaseGameLayer::update(dt);
 
-        // Solo ejecutamos si estamos en un PlayLayer (jugando un nivel) y el spam está activo
         auto playLayer = PlayLayer::get();
-        if (!playLayer) return;
+        if (!playLayer || !m_player1) return;
 
         bool spamEnabled = Mod::get()->getSettingValue<bool>("enable-spam");
         
         if (!spamEnabled) {
             if (m_fields->m_isPressed) {
-                this->releaseButton(1, true);
+                m_player1->releaseButton(PlayerButton::Jump);
                 m_fields->m_isPressed = false;
             }
             m_fields->m_timer = 0.0f;
             return;
         }
 
-        // Calculamos el intervalo según los CPS configurados
         int64_t cps = Mod::get()->getSettingValue<int64_t>("cps");
         if (cps < 1) cps = 1;
         
-        // Cada ciclo completo (presionar + soltar) toma 1.0 / cps segundos
         float halfInterval = 0.5f / static_cast<float>(cps);
 
         m_fields->m_timer += dt;
@@ -42,9 +39,9 @@ class $modify(SpamGameLayer, GJBaseGameLayer) {
             m_fields->m_isPressed = !m_fields->m_isPressed;
 
             if (m_fields->m_isPressed) {
-                this->pushButton(1, true);
+                m_player1->pushButton(PlayerButton::Jump);
             } else {
-                this->releaseButton(1, true);
+                m_player1->releaseButton(PlayerButton::Jump);
             }
         }
     }
@@ -56,13 +53,12 @@ class $modify(SpamPlayLayer, PlayLayer) {
         CCMenuItemSpriteExtra* m_spamBtn = nullptr;
     };
 
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, dontCreateObjects)) return false;
 
         if (Mod::get()->getSettingValue<bool>("show-button")) {
             auto winSize = CCDirector::sharedDirector()->getWinSize();
 
-            // Creamos un botón circular usando sprites nativos de GD
             bool active = Mod::get()->getSettingValue<bool>("enable-spam");
             auto sprite = CircleButtonSprite::createWithSpriteFrameName(
                 "GJ_playBtn2_001.png",
@@ -95,7 +91,6 @@ class $modify(SpamPlayLayer, PlayLayer) {
         bool nextState = !current;
         Mod::get()->setSettingValue<bool>("enable-spam", nextState);
 
-        // Actualizamos el color del botón (Verde = Activo, Gris = Apagado)
         if (m_fields->m_spamBtn) {
             auto newSprite = CircleButtonSprite::createWithSpriteFrameName(
                 "GJ_playBtn2_001.png",
@@ -111,7 +106,6 @@ class $modify(SpamPlayLayer, PlayLayer) {
     // Safe Mode: Bloquea que el nivel se marque como completado
     void levelComplete() {
         if (Mod::get()->getSettingValue<bool>("safe-mode")) {
-            // Mostramos un aviso visual rápido en pantalla y reiniciamos el nivel sin guardar
             FLAlertLayer::create(
                 "Safe Mode Activo",
                 "Nivel completado en <cg>Safe Mode</c>. No se guardo el progreso.",
