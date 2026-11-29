@@ -156,9 +156,9 @@ static bool decideNextAction(GJBaseGameLayer* layer, PlayerObject* player, int h
             if (branch.dead) { candidates.push_back(branch); continue; }
             bool lastAction = branch.actions.empty() ? false : branch.actions.back();
 
-            bool options = { false, true };
+            bool options[] = { false, true };
             int count = branchPoint ? 2 : 1;
-            if (!branchPoint) options = lastAction;
+            if (!branchPoint) options[0] = lastAction;
 
             for (int o = 0; o < count; ++o) {
                 bool act = options[o];
@@ -179,8 +179,11 @@ static bool decideNextAction(GJBaseGameLayer* layer, PlayerObject* player, int h
         beam = std::move(candidates);
         if (beam.front().dead) break;
     }
-    return !beam.front().actions.empty() ? beam.front().actions : false;
+    return !beam.front().actions.empty() ? beam.front().actions.front() : false;
 }
+}
+
+
 
 class $modify(TrajBotGameLayer, GJBaseGameLayer) {
     struct Fields {
