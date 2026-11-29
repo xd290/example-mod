@@ -4,14 +4,13 @@
 
 using namespace geode::prelude;
 
-// Devuelve el porcentaje de tiempo que el boton pasa presionado (0.05 a 0.95)
 static float getHoldRatio() {
     auto dir = Mod::get()->getSettingValue<std::string>("direction");
     float tilt = static_cast<float>(Mod::get()->getSettingValue<int64_t>("tilt-strength")) / 100.0f;
 
-    if (dir == "Up") return 0.50f + tilt;       // Ej: 0.75 (75% presionado -> sube)
-    if (dir == "Down") return 0.50f - tilt;     // Ej: 0.25 (25% presionado -> baja)
-    return 0.50f;                               // Straight: 50% presionado -> recto
+    if (dir == "Up") return 0.50f + tilt;
+    if (dir == "Down") return 0.50f - tilt;
+    return 0.50f;
 }
 
 class $modify(SpamGameLayer, GJBaseGameLayer) {
@@ -49,14 +48,12 @@ class $modify(SpamGameLayer, GJBaseGameLayer) {
         m_fields->m_timer += dt;
 
         if (!m_fields->m_isPressed) {
-            // Estaba suelto: esperamos releaseDuration para presionar
             if (m_fields->m_timer >= releaseDuration) {
                 m_fields->m_timer = 0.0f;
                 m_fields->m_isPressed = true;
                 this->handleButton(true, 1, true);
             }
         } else {
-            // Estaba presionado: esperamos pressDuration para soltar
             if (m_fields->m_timer >= pressDuration) {
                 m_fields->m_timer = 0.0f;
                 m_fields->m_isPressed = false;
@@ -75,14 +72,14 @@ class $modify(SpamPlayLayer, PlayLayer) {
     CircleButtonSprite* makeDirSprite(std::string const& dir) {
         const char* frame = "GJ_arrow_03_001.png";
         CircleBaseColor color = CircleBaseColor::Blue;
-        float rotation = 180.f; // Apunta derecha (Recto / Straight)
+        float rotation = 180.f;
 
         if (dir == "Up") {
             color = CircleBaseColor::Cyan;
-            rotation = 90.f;  // Apunta arriba (Subir)
+            rotation = 90.f;
         } else if (dir == "Down") {
             color = CircleBaseColor::Pink;
-            rotation = -90.f; // Apunta abajo (Bajar)
+            rotation = -90.f;
         }
 
         auto sprite = CircleButtonSprite::createWithSpriteFrameName(
@@ -104,7 +101,6 @@ class $modify(SpamPlayLayer, PlayLayer) {
         if (Mod::get()->getSettingValue<bool>("show-button")) {
             auto winSize = CCDirector::sharedDirector()->getWinSize();
 
-            // Boton 1: Encender / Apagar Spam
             bool active = Mod::get()->getSettingValue<bool>("enable-spam");
             auto toggleSprite = CircleButtonSprite::createWithSpriteFrameName(
                 "GJ_playBtn2_001.png",
@@ -121,7 +117,6 @@ class $modify(SpamPlayLayer, PlayLayer) {
             );
             toggleBtn->setPosition({0.f, 0.f});
 
-            // Boton 2: Cambiar direccion en modo clasico (Recto, Subir, Bajar)
             auto dir = Mod::get()->getSettingValue<std::string>("direction");
             auto dirBtn = CCMenuItemSpriteExtra::create(
                 this->makeDirSprite(dir),
@@ -176,7 +171,6 @@ class $modify(SpamPlayLayer, PlayLayer) {
         }
     }
 
-    // Safe Mode: Bloquea que el nivel se marque como completado
     void levelComplete() {
         if (Mod::get()->getSettingValue<bool>("safe-mode")) {
             FLAlertLayer::create(
@@ -190,7 +184,6 @@ class $modify(SpamPlayLayer, PlayLayer) {
         PlayLayer::levelComplete();
     }
 
-    // Safe Mode: Evita que se guarde un nuevo récord de porcentaje al morir
     void destroyPlayer(PlayerObject* player, GameObject* object) {
         if (Mod::get()->getSettingValue<bool>("safe-mode") && m_level) {
             int oldPercent = m_level->m_normalPercent;
@@ -199,8 +192,5 @@ class $modify(SpamPlayLayer, PlayLayer) {
             return;
         }
         PlayLayer::destroyPlayer(player, object);
-    }
-};
-(player, object);
     }
 };
