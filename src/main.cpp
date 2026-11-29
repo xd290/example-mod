@@ -181,7 +181,7 @@ static bool decideNextAction(GJBaseGameLayer* layer, PlayerObject* player, int h
     }
     return !beam.front().actions.empty() ? beam.front().actions.front() : false;
 }
-}
+
 
 
 
