@@ -28,9 +28,7 @@ static void evaluateStep(GJBaseGameLayer* layer, SimState& st, float radius, boo
         return;
     }
 
-    CCObject* obj = nullptr;
-    CCARRAY_FOREACH(layer->m_objects, obj) {
-        auto gameObj = static_cast<GameObject*>(obj);
+    for (auto gameObj : CCArrayExt<GameObject*>(layer->m_objects)) {
         if (!gameObj || !gameObj->isVisible()) continue;
 
         CCPoint objPos = gameObj->getPosition();
@@ -46,7 +44,11 @@ static void evaluateStep(GJBaseGameLayer* layer, SimState& st, float radius, boo
         auto type = gameObj->m_objectType;
 
         if (type == GameObjectType::Hazard || type == GameObjectType::AnimatedHazard) { hitHazard = true; return; }
-        if (type == GameObjectType::JumpRing || type == GameObjectType::CustomRing || type == GameObjectType::DashRing) hitOrb = true;
+        if (type == GameObjectType::YellowJumpRing || type == GameObjectType::PinkJumpRing || type == GameObjectType::RedJumpRing ||
+            type == GameObjectType::BlueJumpRing || type == GameObjectType::GreenJumpRing || type == GameObjectType::BlackJumpRing ||
+            type == GameObjectType::CustomRing || type == GameObjectType::DashRing || type == GameObjectType::DropRing) {
+            hitOrb = true;
+        }
         if (type == GameObjectType::YellowJumpPad || type == GameObjectType::PinkJumpPad || type == GameObjectType::RedJumpPad) {
             st.velY = 720.0f * st.gravDir; st.onGround = false;
         }
