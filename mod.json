@@ -8,9 +8,9 @@
 	},
 	"id": "xd290.input_spam",
 	"name": "Input Spam",
-	"version": "v1.1.0",
+	"version": "v1.2.0",
 	"developer": "xd290",
-	"description": "Mod de Input Spam con selector de direccion (Salto, Izquierda, Derecha) y Safe Mode integrado.",
+	"description": "Mod de Input Spam para modo clasico con control de direccion (Subir, Recto, Bajar) y Safe Mode.",
 	"settings": {
 		"enable-spam": {
 			"type": "bool",
@@ -21,9 +21,20 @@
 		"direction": {
 			"type": "string",
 			"name": "Direccion del Spam",
-			"description": "Elige que accion ejecuta el spam (Salto, Izquierda o Derecha).",
-			"default": "Jump",
-			"one-of": ["Jump", "Left", "Right"]
+			"description": "Controla si el Wave/Nave sube, va recto o baja mientras hace spam.",
+			"default": "Straight",
+			"one-of": ["Up", "Straight", "Down"]
+		},
+		"tilt-strength": {
+			"type": "int",
+			"name": "Fuerza de Subida/Bajada (%)",
+			"description": "Que tanto sube o baja cuando eliges Up o Down (10% = suave, 40% = muy inclinado).",
+			"default": 25,
+			"min": 5,
+			"max": 45,
+			"control": {
+				"slider": true
+			}
 		},
 		"safe-mode": {
 			"type": "bool",
@@ -45,7 +56,7 @@
 		"show-button": {
 			"type": "bool",
 			"name": "Mostrar botones en pantalla",
-			"description": "Muestra los botones rapidos en la esquina superior derecha para activar el spam y cambiar de direccion.",
+			"description": "Muestra los botones rapidos en la esquina superior derecha.",
 			"default": true
 		}
 	}
