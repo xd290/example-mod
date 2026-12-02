@@ -15,8 +15,8 @@ static void applyFPS() {
 }
 
 $on_mod(Loaded) {
-	listenForSettingChanges("enabled", [](bool) { applyFPS(); });
-	listenForSettingChanges("fps", [](int64_t) { applyFPS(); });
+	listenForSettingChanges<bool>("enabled", [](bool) { applyFPS(); });
+	listenForSettingChanges<int64_t>("fps", [](int64_t) { applyFPS(); });
 }
 
 class $modify(FpsMenu, MenuLayer) {
@@ -54,8 +54,8 @@ class $modify(FpsMenu, MenuLayer) {
 };
 
 class $modify(PlayLayer) {
-	bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-		if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
+	bool init(GJGameLevel* level, bool dontCreateObjects) {
+		if (!PlayLayer::init(level, dontCreateObjects)) return false;
 		applyFPS();
 		return true;
 	}
