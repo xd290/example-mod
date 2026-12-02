@@ -1,51 +1,28 @@
 {
-	"geode": "6.1.0",
+	"geode": "v6.0.0",
 	"gd": {
 		"win": "2.2091",
-		"android": "2.2091",
-		"mac": "2.2091",
-		"ios": "2.2091"
+		"android": "2.2091"
 	},
-	"id": "xd290.trajectory_bot",
-	"name": "Trajectory Bot",
+	"id": "xd290.fpsbypass",
+	"name": "FPS Bypass",
 	"version": "v1.0.0",
 	"developer": "xd290",
-	"description": "Bot con Beam Search, Show Trajectory en vivo y Safe Mode para Android.",
+	"description": "Pon los FPS que quieras (experimental).",
+	"tags": ["cheat"],
 	"settings": {
-		"enable-bot": {
+		"enabled": {
 			"type": "bool",
-			"name": "Activar Auto-Bot",
-			"description": "Enciende o apaga el piloto automatico dentro de los niveles.",
-			"default": false
-		},
-		"show-trajectory": {
-			"type": "bool",
-			"name": "Mostrar Trayectoria",
-			"description": "Dibuja en pantalla la ruta ganadora calculada por el bot.",
+			"name": "Activado",
 			"default": true
 		},
-		"lookahead": {
+		"fps": {
 			"type": "int",
-			"name": "Distancia de Vision (Pasos)",
-			"description": "Que tan lejos mira el bot hacia adelante para esquivar obstaculos.",
-			"default": 32,
-			"min": 12,
-			"max": 55,
-			"control": {
-				"slider": true
-			}
-		},
-		"safe-mode": {
-			"type": "bool",
-			"name": "Safe Mode",
-			"description": "Evita que el progreso y estrellas se guarden al completar un nivel.",
-			"default": true
-		},
-		"show-button": {
-			"type": "bool",
-			"name": "Mostrar boton en pantalla",
-			"description": "Muestra el boton rapido en la esquina superior derecha.",
-			"default": true
+			"name": "FPS",
+			"default": 120,
+			"min": 30,
+			"max": 480,
+			"control": { "slider": true, "input": true }
 		}
 	}
 }
